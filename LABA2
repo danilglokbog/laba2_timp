@@ -1,0 +1,2015 @@
+--
+-- PostgreSQL database dump
+--
+
+\restrict wsoVSBhab6rVsTAWtre0M4eFJnr2nSgQDcGsJcp2cQL3Owoia3ahm9fk7iPS18Q
+
+-- Dumped from database version 18.3
+-- Dumped by pg_dump version 18.3
+
+-- Started on 2026-04-28 23:43:51
+
+SET statement_timeout = 0;
+SET lock_timeout = 0;
+SET idle_in_transaction_session_timeout = 0;
+SET transaction_timeout = 0;
+SET client_encoding = 'UTF8';
+SET standard_conforming_strings = on;
+SELECT pg_catalog.set_config('search_path', '', false);
+SET check_function_bodies = false;
+SET xmloption = content;
+SET client_min_messages = warning;
+SET row_security = off;
+
+--
+-- TOC entry 5263 (class 1262 OID 5)
+-- Name: postgres; Type: DATABASE; Schema: -; Owner: postgres
+--
+
+CREATE DATABASE postgres WITH TEMPLATE = template0 ENCODING = 'UTF8' LOCALE_PROVIDER = libc LOCALE = 'Russian_Russia.1251';
+
+
+ALTER DATABASE postgres OWNER TO postgres;
+
+\unrestrict wsoVSBhab6rVsTAWtre0M4eFJnr2nSgQDcGsJcp2cQL3Owoia3ahm9fk7iPS18Q
+\connect postgres
+\restrict wsoVSBhab6rVsTAWtre0M4eFJnr2nSgQDcGsJcp2cQL3Owoia3ahm9fk7iPS18Q
+
+SET statement_timeout = 0;
+SET lock_timeout = 0;
+SET idle_in_transaction_session_timeout = 0;
+SET transaction_timeout = 0;
+SET client_encoding = 'UTF8';
+SET standard_conforming_strings = on;
+SELECT pg_catalog.set_config('search_path', '', false);
+SET check_function_bodies = false;
+SET xmloption = content;
+SET client_min_messages = warning;
+SET row_security = off;
+
+--
+-- TOC entry 5264 (class 0 OID 0)
+-- Dependencies: 5263
+-- Name: DATABASE postgres; Type: COMMENT; Schema: -; Owner: postgres
+--
+
+COMMENT ON DATABASE postgres IS 'default administrative connection database';
+
+
+--
+-- TOC entry 7 (class 2615 OID 16388)
+-- Name: pgagent; Type: SCHEMA; Schema: -; Owner: postgres
+--
+
+CREATE SCHEMA pgagent;
+
+
+ALTER SCHEMA pgagent OWNER TO postgres;
+
+--
+-- TOC entry 5265 (class 0 OID 0)
+-- Dependencies: 7
+-- Name: SCHEMA pgagent; Type: COMMENT; Schema: -; Owner: postgres
+--
+
+COMMENT ON SCHEMA pgagent IS 'pgAgent system tables';
+
+
+--
+-- TOC entry 2 (class 3079 OID 16389)
+-- Name: pgagent; Type: EXTENSION; Schema: -; Owner: -
+--
+
+CREATE EXTENSION IF NOT EXISTS pgagent WITH SCHEMA pgagent;
+
+
+--
+-- TOC entry 5266 (class 0 OID 0)
+-- Dependencies: 2
+-- Name: EXTENSION pgagent; Type: COMMENT; Schema: -; Owner: 
+--
+
+COMMENT ON EXTENSION pgagent IS 'A PostgreSQL job scheduler';
+
+
+--
+-- TOC entry 294 (class 1255 OID 17887)
+-- Name: Автомат_установ_даты_инцидента(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public."Автомат_установ_даты_инцидента"() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    NEW.Дата_регистрации = CURRENT_TIMESTAMP;
+    RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION public."Автомат_установ_даты_инцидента"() OWNER TO postgres;
+
+--
+-- TOC entry 297 (class 1255 OID 17893)
+-- Name: Автомат_устранение_инцидента(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public."Автомат_устранение_инцидента"() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF (SELECT Флаг_завершения_меры FROM Статус_меры WHERE ID_СтатусаМеры = NEW.ID_СтатусаМеры) = TRUE THEN
+        IF NOT EXISTS (SELECT 1 FROM Мера_устранения WHERE ID_Связанного_инцидента = NEW.ID_Связанного_инцидента AND ID_СтатусаМеры != NEW.ID_СтатусаМеры) THEN
+            UPDATE Инцидент SET ID_СтатусаИнцидента = (SELECT ID_СтатусаИнцидента FROM Статус_инцидента WHERE Наименование_статуса = 'Устранён')
+            WHERE ID_Инцидента = NEW.ID_Связанного_инцидента;
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION public."Автомат_устранение_инцидента"() OWNER TO postgres;
+
+--
+-- TOC entry 279 (class 1255 OID 17877)
+-- Name: Активы_с_уязвимостями(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public."Активы_с_уязвимостями"() RETURNS TABLE("id_актива" integer, "Наименование_актива" character varying)
+    LANGUAGE sql
+    AS $$
+    SELECT DISTINCT 
+        ИА."id_Актива", 
+        ИА."Наименование_актива" 
+    FROM "Информационный_актив" ИА
+    JOIN "Нахождение_уязвимости" НУ ON ИА."id_Актива" = НУ."id_Актива"
+$$;
+
+
+ALTER FUNCTION public."Активы_с_уязвимостями"() OWNER TO postgres;
+
+--
+-- TOC entry 272 (class 1255 OID 18516)
+-- Name: Защита_связ_уязвимостей(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public."Защита_связ_уязвимостей"() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF EXISTS (
+	SELECT 1 
+	FROM Эксплуатируемая_уязвимость 
+	WHERE ID_Уязвимости = OLD.ID_Уязвимости) 
+	THEN
+        RAISE EXCEPTION 'ОШИБКА';
+    END IF;
+    RETURN OLD;
+END;
+$$;
+
+
+ALTER FUNCTION public."Защита_связ_уязвимостей"() OWNER TO postgres;
+
+--
+-- TOC entry 274 (class 1255 OID 17867)
+-- Name: Количество_инцидентов_за_период(timestamp without time zone, timestamp without time zone); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public."Количество_инцидентов_за_период"(start_d timestamp without time zone, end_d timestamp without time zone) RETURNS integer
+    LANGUAGE sql
+    AS $$
+    SELECT COUNT(И."id_Инцидента") 
+    FROM "Инцидент" И
+    WHERE И."Дата_регистрации" >= start_d 
+      AND И."Дата_регистрации" <= end_d;
+$$;
+
+
+ALTER FUNCTION public."Количество_инцидентов_за_период"(start_d timestamp without time zone, end_d timestamp without time zone) OWNER TO postgres;
+
+--
+-- TOC entry 278 (class 1255 OID 17875)
+-- Name: Количество_инцидентов_сотрудника(integer); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public."Количество_инцидентов_сотрудника"(emp_id integer) RETURNS integer
+    LANGUAGE sql
+    AS $$
+    SELECT COUNT(И."id_Инцидента")
+    FROM "Инцидент" И
+    WHERE И."id_Ответственного_сотрудника" = emp_id;
+$$;
+
+
+ALTER FUNCTION public."Количество_инцидентов_сотрудника"(emp_id integer) OWNER TO postgres;
+
+--
+-- TOC entry 281 (class 1255 OID 17881)
+-- Name: Количество_открытых_инцидентов(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public."Количество_открытых_инцидентов"() RETURNS integer
+    LANGUAGE sql
+    AS $$
+    SELECT COUNT(И."id_Инцидента")
+    FROM "Инцидент" И
+    JOIN "Статус_инцидента" СИ ON И."id_СтатусаИнцидента" = СИ."id_СтатусаИнцидента"
+    WHERE СИ."Флаг_завершения" = FALSE;
+$$;
+
+
+ALTER FUNCTION public."Количество_открытых_инцидентов"() OWNER TO postgres;
+
+--
+-- TOC entry 275 (class 1255 OID 17870)
+-- Name: Количество_уязвимостей_по_критичн(integer); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public."Количество_уязвимостей_по_критичн"(crit_id integer) RETURNS integer
+    LANGUAGE sql
+    AS $$
+    SELECT COUNT(У."id_Уязвимости")
+    FROM "Уязвимость" У
+    WHERE У."id_УровняКритичности" = crit_id;
+$$;
+
+
+ALTER FUNCTION public."Количество_уязвимостей_по_критичн"(crit_id integer) OWNER TO postgres;
+
+--
+-- TOC entry 298 (class 1255 OID 17895)
+-- Name: Контроль_сроков_sla(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public."Контроль_сроков_sla"() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF NEW.Дата_фактического_устранения > NEW.Крайний_срок_устранения THEN
+        NEW.Признак_нарушения_SLA = TRUE;
+    ELSE
+        NEW.Признак_нарушения_SLA = FALSE;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION public."Контроль_сроков_sla"() OWNER TO postgres;
+
+--
+-- TOC entry 277 (class 1255 OID 17873)
+-- Name: Наиболее_частая_угроза_за_период(timestamp without time zone, timestamp without time zone); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public."Наиболее_частая_угроза_за_период"(start_d timestamp without time zone, end_d timestamp without time zone) RETURNS character varying
+    LANGUAGE sql
+    AS $$
+    SELECT ТУ."Наименование_угрозы"
+    FROM "Тип_угрозы" ТУ
+    JOIN "Инцидент" И ON ТУ."id_ТипаУгрозы" = И."id_ТипаУгрозы"
+    WHERE И."Дата_регистрации" BETWEEN start_d AND end_d
+    LIMIT 1;
+$$;
+
+
+ALTER FUNCTION public."Наиболее_частая_угроза_за_период"(start_d timestamp without time zone, end_d timestamp without time zone) OWNER TO postgres;
+
+--
+-- TOC entry 300 (class 1255 OID 17901)
+-- Name: Обнова_счет_инцид_акт(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public."Обнова_счет_инцид_акт"() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    UPDATE Информационный_актив 
+    SET Количество_инцидентов = Количество_инцидентов + 1
+    WHERE ID_Актива = NEW.ID_Затронутого_актива;
+    RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION public."Обнова_счет_инцид_акт"() OWNER TO postgres;
+
+--
+-- TOC entry 293 (class 1255 OID 17885)
+-- Name: Ответственные_за_критические_инци(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public."Ответственные_за_критические_инци"() RETURNS TABLE("Фамилия" character varying, "Имя" character varying, "Отчество" character varying, "Должность" character varying)
+    LANGUAGE sql
+    AS $$
+    SELECT DISTINCT 
+        С."Фамилия",
+        С."Имя",
+        С."Отчество",
+        С."Должность"
+    FROM "Сотрудник" С
+    JOIN "Инцидент" И ON С."id_Сотрудника" = И."id_Ответственного_сотрудника"
+    JOIN "Приоритет_инцидента" П ON И."id_Приоритета" = П."id_Приоритета"
+    WHERE П."Наименование_приоритета" = 'Крит' OR П."Норматив_реакции_часы" <= 2
+    ORDER BY С."Фамилия", С."Имя";
+$$;
+
+
+ALTER FUNCTION public."Ответственные_за_критические_инци"() OWNER TO postgres;
+
+--
+-- TOC entry 299 (class 1255 OID 17897)
+-- Name: Присвоение_нач_статуса(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public."Присвоение_нач_статуса"() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    NEW.ID_СтатусаИнцидента = (
+	SELECT ID_СтатусаИнцидента 
+	FROM Статус_инцидента
+	WHERE Наименование_статуса = 'Новый' 
+	LIMIT 1
+	);
+    RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION public."Присвоение_нач_статуса"() OWNER TO postgres;
+
+--
+-- TOC entry 301 (class 1255 OID 17903)
+-- Name: Проверка_испол_перед_работой(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public."Проверка_испол_перед_работой"() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF (SELECT Наименование_статуса 
+	FROM Статус_инцидента 
+	WHERE ID_СтатусаИнцидента = NEW.ID_СтатусаИнцидента) = 'В работе' 
+	AND NEW.ID_Ответственного_сотрудника IS NULL THEN
+        RAISE EXCEPTION 'ПОЖАЛУЙСА, назначьте ответственного перед началом работы';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION public."Проверка_испол_перед_работой"() OWNER TO postgres;
+
+--
+-- TOC entry 296 (class 1255 OID 17891)
+-- Name: Проверка_источника_инцидента(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public."Проверка_источника_инцидента"() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF NEW.ID_ИсточникаИнцидента IS NULL THEN
+        RAISE EXCEPTION 'Источник инцидента обязателен к заполнению';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION public."Проверка_источника_инцидента"() OWNER TO postgres;
+
+--
+-- TOC entry 295 (class 1255 OID 17889)
+-- Name: Проверка_критичности_уязвимости(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public."Проверка_критичности_уязвимости"() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    min_cvss DECIMAL;
+    max_cvss DECIMAL;
+BEGIN
+    SELECT Минимальный_CVSS, Максимальный_CVSS INTO min_cvss, max_cvss
+    FROM Уровень_критичности
+    WHERE ID_УровняКритичности = NEW.ID_УровняКритичности;
+    IF NEW.Оценка_CVSS < min_cvss OR NEW.Оценка_CVSS > max_cvss THEN
+        RAISE EXCEPTION 'Оценка CVSS не соответствует уровню критичности';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION public."Проверка_критичности_уязвимости"() OWNER TO postgres;
+
+--
+-- TOC entry 276 (class 1255 OID 17871)
+-- Name: Проверка_степени_угрозы(integer); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public."Проверка_степени_угрозы"(inc_id integer) RETURNS boolean
+    LANGUAGE sql
+    AS $$
+    SELECT ТУ."Уровень_риска" IS NOT NULL 
+    FROM "Инцидент" И
+    JOIN "Тип_угрозы" ТУ ON И."id_ТипаУгрозы" = ТУ."id_ТипаУгрозы"
+    WHERE И."id_Инцидента" = inc_id;
+$$;
+
+
+ALTER FUNCTION public."Проверка_степени_угрозы"(inc_id integer) OWNER TO postgres;
+
+--
+-- TOC entry 273 (class 1255 OID 17862)
+-- Name: Среднее_время_реакции(timestamp without time zone, timestamp without time zone); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public."Среднее_время_реакции"(start_d timestamp without time zone, end_d timestamp without time zone) RETURNS interval
+    LANGUAGE sql
+    AS $$
+    SELECT AVG(И."Дата_закрытия" - И."Дата_регистрации")
+    FROM "Инцидент" И
+    WHERE И."Дата_регистрации" >= start_d 
+      AND И."Дата_регистрации" <= end_d 
+      AND И."Дата_закрытия" IS NOT NULL;
+$$;
+
+
+ALTER FUNCTION public."Среднее_время_реакции"(start_d timestamp without time zone, end_d timestamp without time zone) OWNER TO postgres;
+
+--
+-- TOC entry 280 (class 1255 OID 17879)
+-- Name: Среднее_количество_уязвимостей_на(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public."Среднее_количество_уязвимостей_на"() RETURNS numeric
+    LANGUAGE sql
+    AS $$
+    SELECT COALESCE(ROUND(AVG(cnt), 2), 0)
+    FROM (
+        SELECT COUNT(НУ."id_Уязвимости") AS cnt 
+        FROM "Нахождение_уязвимости" НУ 
+        GROUP BY НУ."id_Актива"
+    )
+$$;
+
+
+ALTER FUNCTION public."Среднее_количество_уязвимостей_на"() OWNER TO postgres;
+
+--
+-- TOC entry 270 (class 1255 OID 17905)
+-- Name: Фиксация_даты_закрытия(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public."Фиксация_даты_закрытия"() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF (SELECT Наименование_статуса 
+	FROM Статус_инцидента 
+	WHERE ID_СтатусаИнцидента = NEW.ID_СтатусаИнцидента) = 'Закрыт' 
+	AND 
+	OLD.ID_СтатусаИнцидента != NEW.ID_СтатусаИнцидента 
+	THEN
+        NEW.Дата_закрытия = CURRENT_TIMESTAMP;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION public."Фиксация_даты_закрытия"() OWNER TO postgres;
+
+SET default_tablespace = '';
+
+SET default_table_access_method = heap;
+
+--
+-- TOC entry 262 (class 1259 OID 18313)
+-- Name: Журнал_аудита; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Журнал_аудита" (
+    "id_ЗаписиАудита" integer NOT NULL,
+    "Наименование_таблицы" character varying(100) CONSTRAINT "Журнал_аудита_Наименование_т_not_null" NOT NULL,
+    "id_ЗатронутойЗаписи" integer CONSTRAINT "Журнал_аудита_id_ЗатронутойЗа_not_null" NOT NULL,
+    "Тип_действия" character varying(10) NOT NULL,
+    "Старое_значение" text,
+    "Новое_значение" text,
+    "id_Сотрудника_инициатора" integer CONSTRAINT "Журнал_аудита_id_Сотрудника_ин_not_null" NOT NULL,
+    "Дата_время_изменения" timestamp without time zone CONSTRAINT "Журнал_аудита_Дата_время_изме_not_null" NOT NULL
+);
+
+
+ALTER TABLE public."Журнал_аудита" OWNER TO postgres;
+
+--
+-- TOC entry 263 (class 1259 OID 18331)
+-- Name: Журнал_коммуникаций; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Журнал_коммуникаций" (
+    "id_Сообщения" integer CONSTRAINT "Журнал_коммуника_id_Сообщения_not_null" NOT NULL,
+    "id_Связанного_инцидента" integer CONSTRAINT "Журнал_коммуни_id_Связанного_и_not_null" NOT NULL,
+    "id_Автора_сообщения" integer CONSTRAINT "Журнал_коммуни_id_Автора_сообщ_not_null" NOT NULL,
+    "Текст_сообщения" text CONSTRAINT "Журнал_коммуни_Текст_сообщен_not_null" NOT NULL,
+    "Дата_время_создания" timestamp without time zone CONSTRAINT "Журнал_коммуни_Дата_время_соз_not_null" NOT NULL
+);
+
+
+ALTER TABLE public."Журнал_коммуникаций" OWNER TO postgres;
+
+--
+-- TOC entry 244 (class 1259 OID 17988)
+-- Name: Информационный_актив; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Информационный_актив" (
+    "id_Актива" integer CONSTRAINT "Информационный_акти_id_Актива_not_null" NOT NULL,
+    "Наименование_актива" character varying(200) CONSTRAINT "Информационны_Наименование__not_null" NOT NULL,
+    "Физическое_расположение" character varying(150),
+    "Дата_ввода_в_эксплуатацию" date CONSTRAINT "Информационны_Дата_ввода_в_э_not_null" NOT NULL,
+    "id_Подразделения" integer CONSTRAINT "Информационны_id_Подразделен_not_null" NOT NULL,
+    "id_ТипаАктива" integer CONSTRAINT "Информационный__id_ТипаАктива_not_null" NOT NULL,
+    "id_Зоны" integer NOT NULL,
+    "Количество_инцидентов" integer DEFAULT 0,
+    CONSTRAINT "Информационный_Количество_инц_check" CHECK (("Количество_инцидентов" >= 0))
+);
+
+
+ALTER TABLE public."Информационный_актив" OWNER TO postgres;
+
+--
+-- TOC entry 256 (class 1259 OID 18171)
+-- Name: Инцидент; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Инцидент" (
+    "id_Инцидента" integer NOT NULL,
+    "Номер_инцидента" character varying(30) NOT NULL,
+    "Дата_регистрации" timestamp without time zone NOT NULL,
+    "id_СтатусаИнцидента" integer NOT NULL,
+    "id_Приоритета" integer NOT NULL,
+    "Описание_инцидента" text NOT NULL,
+    "id_Затронутого_актива" integer CONSTRAINT "Инцидент_id_Затронутого_актив_not_null" NOT NULL,
+    "id_ТипаУгрозы" integer NOT NULL,
+    "id_Ответственного_сотрудника" integer,
+    "id_ИсточникаИнцидента" integer CONSTRAINT "Инцидент_id_ИсточникаИнцидент_not_null" NOT NULL,
+    "Дата_закрытия" timestamp without time zone,
+    CONSTRAINT "Инцидент_check" CHECK ((("Дата_закрытия" >= "Дата_регистрации") OR ("Дата_закрытия" IS NULL)))
+);
+
+
+ALTER TABLE public."Инцидент" OWNER TO postgres;
+
+--
+-- TOC entry 255 (class 1259 OID 18162)
+-- Name: Источник_инцидента; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Источник_инцидента" (
+    "id_ИсточникаИнцидента" integer CONSTRAINT "Источник_инцид_id_ИсточникаИн_not_null" NOT NULL,
+    "Наименование_источника" character varying(100) CONSTRAINT "Источник_инцид_Наименование__not_null" NOT NULL,
+    "Описание_источника" text
+);
+
+
+ALTER TABLE public."Источник_инцидента" OWNER TO postgres;
+
+--
+-- TOC entry 246 (class 1259 OID 18027)
+-- Name: Источник_обнаружения; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Источник_обнаружения" (
+    "id_ИсточникаОбнаружения" integer CONSTRAINT "Источник_обнар_id_ИсточникаОб_not_null" NOT NULL,
+    "Наименование" character varying(100) CONSTRAINT "Источник_обнару_Наименование_not_null" NOT NULL,
+    "Тип_источника" character varying(30) CONSTRAINT "Источник_обнар_Тип_источника_not_null" NOT NULL,
+    "Описание" text
+);
+
+
+ALTER TABLE public."Источник_обнаружения" OWNER TO postgres;
+
+--
+-- TOC entry 260 (class 1259 OID 18256)
+-- Name: Мера_устранения; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Мера_устранения" (
+    "id_МерыУстранения" integer CONSTRAINT "Мера_устранени_id_МерыУстране_not_null" NOT NULL,
+    "id_ТипаМеры" integer NOT NULL,
+    "Описание_мероприятия" text CONSTRAINT "Мера_устранени_Описание_меро_not_null" NOT NULL,
+    "id_СтатусаМеры" integer CONSTRAINT "Мера_устранени_id_СтатусаМеры_not_null" NOT NULL,
+    "id_Исполнителя" integer,
+    "id_Связанного_инцидента" integer CONSTRAINT "Мера_устранени_id_Связанного_и_not_null" NOT NULL,
+    "Крайний_срок_выполнения" date CONSTRAINT "Мера_устранени_Крайний_срок_в_not_null" NOT NULL,
+    "Дата_фактического_выполнения" timestamp without time zone,
+    "Дата_создания_меры" timestamp without time zone CONSTRAINT "Мера_устранени_Дата_создания__not_null" NOT NULL,
+    CONSTRAINT "Мера_устранени_Крайний_срок_вы_check" CHECK (("Крайний_срок_выполнения" >= CURRENT_DATE))
+);
+
+
+ALTER TABLE public."Мера_устранения" OWNER TO postgres;
+
+--
+-- TOC entry 251 (class 1259 OID 18101)
+-- Name: Нахождение_уязвимости; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Нахождение_уязвимости" (
+    "id_Находки" integer CONSTRAINT "Нахождение_уязвимо_id_Находки_not_null" NOT NULL,
+    "id_Актива" integer CONSTRAINT "Нахождение_уязвимос_id_Актива_not_null" NOT NULL,
+    "id_Уязвимости" integer CONSTRAINT "Нахождение_уязв_id_Уязвимости_not_null" NOT NULL,
+    "id_Сканирования" integer,
+    "id_СтатусаНахождения" integer CONSTRAINT "Нахождение_уяз_id_СтатусаНахо_not_null" NOT NULL,
+    "id_Ответственного_сотрудника" integer,
+    "Крайний_срок_устранения" date CONSTRAINT "Нахождение_уяз_Крайний_срок_у_not_null" NOT NULL,
+    "Дата_фактического_устранения" timestamp without time zone,
+    "Признак_нарушения_sla" boolean CONSTRAINT "Нахождение_уяз_Признак_наруш_not_null" NOT NULL
+);
+
+
+ALTER TABLE public."Нахождение_уязвимости" OWNER TO postgres;
+
+--
+-- TOC entry 240 (class 1259 OID 17944)
+-- Name: Подразделение; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Подразделение" (
+    "id_Подразделения" integer CONSTRAINT "Подразделение_id_Подразделени_not_null" NOT NULL,
+    "Наименование" character varying(150) NOT NULL,
+    "Описание" text
+);
+
+
+ALTER TABLE public."Подразделение" OWNER TO postgres;
+
+--
+-- TOC entry 261 (class 1259 OID 18291)
+-- Name: Политика_sla; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Политика_sla" (
+    "id_Политики" integer NOT NULL,
+    "id_УровняКритичности" integer CONSTRAINT "Политика_sla_id_УровняКритичнос_not_null" NOT NULL,
+    "id_Приоритета" integer NOT NULL,
+    "Макс_время_реакции_часы" integer CONSTRAINT "Политика_sla_Макс_время_реакци_not_null" NOT NULL,
+    "Макс_время_устранения_часы" integer CONSTRAINT "Политика_sla_Макс_время_устран_not_null" NOT NULL,
+    CONSTRAINT "Политика_sla_Макс_время_реакции__check" CHECK (("Макс_время_реакции_часы" > 0)),
+    CONSTRAINT "Политика_sla_Макс_время_устранен_check" CHECK (("Макс_время_устранения_часы" > 0))
+);
+
+
+ALTER TABLE public."Политика_sla" OWNER TO postgres;
+
+--
+-- TOC entry 253 (class 1259 OID 18145)
+-- Name: Приоритет_инцидента; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Приоритет_инцидента" (
+    "id_Приоритета" integer CONSTRAINT "Приоритет_инцид_id_Приоритета_not_null" NOT NULL,
+    "Наименование_приоритета" character varying(10) CONSTRAINT "Приоритет_инци_Наименование__not_null" NOT NULL,
+    "Норматив_реакции_часы" integer CONSTRAINT "Приоритет_инци_Норматив_реак_not_null" NOT NULL,
+    CONSTRAINT "Приоритет_инци_Норматив_реакц_check" CHECK (("Норматив_реакции_часы" > 0))
+);
+
+
+ALTER TABLE public."Приоритет_инцидента" OWNER TO postgres;
+
+--
+-- TOC entry 248 (class 1259 OID 18063)
+-- Name: Репозиторий_патчей; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Репозиторий_патчей" (
+    "id_Патча" integer NOT NULL,
+    "Номер_статьи_kb" character varying(30),
+    "id_Уязвимости" integer CONSTRAINT "Репозиторий_пат_id_Уязвимости_not_null" NOT NULL,
+    "Дата_выпуска" date,
+    "Доступен_для_установки" boolean CONSTRAINT "Репозиторий_па_Доступен_для_у_not_null" NOT NULL,
+    CONSTRAINT "Репозиторий_патче_Дата_выпуска_check" CHECK (("Дата_выпуска" <= CURRENT_DATE))
+);
+
+
+ALTER TABLE public."Репозиторий_патчей" OWNER TO postgres;
+
+--
+-- TOC entry 243 (class 1259 OID 17979)
+-- Name: Сетевая_зона; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Сетевая_зона" (
+    "id_Зоны" integer NOT NULL,
+    "Наименование_зоны" character varying(80) CONSTRAINT "Сетевая_зона_Наименование_зо_not_null" NOT NULL,
+    "Уровень_безопасности" integer CONSTRAINT "Сетевая_зона_Уровень_безопас_not_null" NOT NULL,
+    CONSTRAINT "Сетевая_зона_Уровень_безопасно_check" CHECK ((("Уровень_безопасности" >= 1) AND ("Уровень_безопасности" <= 5)))
+);
+
+
+ALTER TABLE public."Сетевая_зона" OWNER TO postgres;
+
+--
+-- TOC entry 264 (class 1259 OID 18353)
+-- Name: Сетевой_адрес; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Сетевой_адрес" (
+    id_ip integer NOT NULL,
+    "Октет1" integer NOT NULL,
+    "Октет2" integer NOT NULL,
+    "Октет3" integer NOT NULL,
+    "Октет4" integer NOT NULL,
+    "id_Актива" integer NOT NULL,
+    CONSTRAINT "Сетевой_адрес_Октет1_check" CHECK ((("Октет1" >= 0) AND ("Октет1" <= 255))),
+    CONSTRAINT "Сетевой_адрес_Октет2_check" CHECK ((("Октет2" >= 0) AND ("Октет2" <= 255))),
+    CONSTRAINT "Сетевой_адрес_Октет3_check" CHECK ((("Октет3" >= 0) AND ("Октет3" <= 255))),
+    CONSTRAINT "Сетевой_адрес_Октет4_check" CHECK ((("Октет4" >= 0) AND ("Октет4" <= 255)))
+);
+
+
+ALTER TABLE public."Сетевой_адрес" OWNER TO postgres;
+
+--
+-- TOC entry 250 (class 1259 OID 18085)
+-- Name: Сканирование; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Сканирование" (
+    "id_Сканирования" integer NOT NULL,
+    "Наименование_инструмента" character varying(100) CONSTRAINT "Сканирование_Наименование_ин_not_null" NOT NULL,
+    "Дата_время_начала" timestamp without time zone CONSTRAINT "Сканирование_Дата_время_нача_not_null" NOT NULL,
+    "Дата_время_окончания" timestamp without time zone,
+    "Область_сканирования" text,
+    "id_Сотрудника_инициатора" integer,
+    CONSTRAINT "Сканирование_check" CHECK ((("Дата_время_окончания" >= "Дата_время_начала") OR ("Дата_время_окончания" IS NULL)))
+);
+
+
+ALTER TABLE public."Сканирование" OWNER TO postgres;
+
+--
+-- TOC entry 241 (class 1259 OID 17953)
+-- Name: Сотрудник; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Сотрудник" (
+    "id_Сотрудника" integer NOT NULL,
+    "Фамилия" character varying(60) NOT NULL,
+    "Имя" character varying(40) NOT NULL,
+    "Отчество" character varying(40),
+    "Должность" character varying(100) NOT NULL,
+    "Дата_приема" date NOT NULL,
+    "Телефон" character varying(20) NOT NULL,
+    "Электронная_почта" character varying(50) NOT NULL,
+    "id_Подразделения" integer NOT NULL
+);
+
+
+ALTER TABLE public."Сотрудник" OWNER TO postgres;
+
+--
+-- TOC entry 252 (class 1259 OID 18137)
+-- Name: Статус_инцидента; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Статус_инцидента" (
+    "id_СтатусаИнцидента" integer CONSTRAINT "Статус_инциден_id_СтатусаИнци_not_null" NOT NULL,
+    "Наименование_статуса" character varying(30) CONSTRAINT "Статус_инциден_Наименование__not_null" NOT NULL,
+    "Флаг_завершения" boolean CONSTRAINT "Статус_инциден_Флаг_завершен_not_null" NOT NULL
+);
+
+
+ALTER TABLE public."Статус_инцидента" OWNER TO postgres;
+
+--
+-- TOC entry 259 (class 1259 OID 18248)
+-- Name: Статус_меры; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Статус_меры" (
+    "id_СтатусаМеры" integer NOT NULL,
+    "Наименование_статуса_меры" character varying(30) CONSTRAINT "Статус_меры_Наименование_ста_not_null" NOT NULL,
+    "Флаг_завершения_меры" boolean CONSTRAINT "Статус_меры_Флаг_завершения_м_not_null" NOT NULL
+);
+
+
+ALTER TABLE public."Статус_меры" OWNER TO postgres;
+
+--
+-- TOC entry 249 (class 1259 OID 18077)
+-- Name: Статус_нахождения; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Статус_нахождения" (
+    "id_СтатусаНахождения" integer CONSTRAINT "Статус_нахожде_id_СтатусаНахо_not_null" NOT NULL,
+    "Наименование_статуса" character varying(30) CONSTRAINT "Статус_нахожде_Наименование__not_null" NOT NULL,
+    "Флаг_закрытия" boolean CONSTRAINT "Статус_нахожде_Флаг_закрытия_not_null" NOT NULL
+);
+
+
+ALTER TABLE public."Статус_нахождения" OWNER TO postgres;
+
+--
+-- TOC entry 242 (class 1259 OID 17971)
+-- Name: Тип_актива; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Тип_актива" (
+    "id_ТипаАктива" integer NOT NULL,
+    "Наименование_типа" character varying(80) NOT NULL,
+    "Критичность_инфраструктуры" boolean CONSTRAINT "Тип_актива_Критичность_инфра_not_null" NOT NULL
+);
+
+
+ALTER TABLE public."Тип_актива" OWNER TO postgres;
+
+--
+-- TOC entry 258 (class 1259 OID 18240)
+-- Name: Тип_меры; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Тип_меры" (
+    "id_ТипаМеры" integer NOT NULL,
+    "Наименование_типа_меры" character varying(50) CONSTRAINT "Тип_меры_Наименование_типа_ме_not_null" NOT NULL,
+    "Требует_простоя_системы" boolean CONSTRAINT "Тип_меры_Требует_простоя_сист_not_null" NOT NULL
+);
+
+
+ALTER TABLE public."Тип_меры" OWNER TO postgres;
+
+--
+-- TOC entry 254 (class 1259 OID 18154)
+-- Name: Тип_угрозы; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Тип_угрозы" (
+    "id_ТипаУгрозы" integer NOT NULL,
+    "Наименование_угрозы" character varying(100) CONSTRAINT "Тип_угрозы_Наименование_угро_not_null" NOT NULL,
+    "Категория_угрозы" character varying(50),
+    "Уровень_риска" integer,
+    CONSTRAINT "Тип_угрозы_Уровень_риска_check" CHECK ((("Уровень_риска" >= 1) AND ("Уровень_риска" <= 10)))
+);
+
+
+ALTER TABLE public."Тип_угрозы" OWNER TO postgres;
+
+--
+-- TOC entry 245 (class 1259 OID 18016)
+-- Name: Уровень_критичности; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Уровень_критичности" (
+    "id_УровняКритичности" integer CONSTRAINT "Уровень_критич_id_УровняКрити_not_null" NOT NULL,
+    "Наименование" character varying(20) CONSTRAINT "Уровень_критичн_Наименование_not_null" NOT NULL,
+    "Минимальный_cvss" numeric(4,1) CONSTRAINT "Уровень_критич_Минимальный_cvs_not_null" NOT NULL,
+    "Максимальный_cvss" numeric(4,1) CONSTRAINT "Уровень_критич_Максимальный_c_not_null" NOT NULL,
+    CONSTRAINT "Уровень_критич_Максимальный_cvs_check" CHECK ((("Максимальный_cvss" >= (0)::numeric) AND ("Максимальный_cvss" <= (10)::numeric))),
+    CONSTRAINT "Уровень_критичн_Минимальный_cvss_check" CHECK ((("Минимальный_cvss" >= (0)::numeric) AND ("Минимальный_cvss" <= (10)::numeric)))
+);
+
+
+ALTER TABLE public."Уровень_критичности" OWNER TO postgres;
+
+--
+-- TOC entry 247 (class 1259 OID 18037)
+-- Name: Уязвимость; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Уязвимость" (
+    "id_Уязвимости" integer NOT NULL,
+    "Код_cve" character varying(20) NOT NULL,
+    "Заголовок" character varying(200) NOT NULL,
+    "Описание" text,
+    "Оценка_cvss" numeric(4,1) NOT NULL,
+    "Дата_обнаружения" date NOT NULL,
+    "id_УровняКритичности" integer CONSTRAINT "Уязвимость_id_УровняКритичнос_not_null" NOT NULL,
+    "id_ИсточникаОбнаружения" integer CONSTRAINT "Уязвимость_id_ИсточникаОбнару_not_null" NOT NULL,
+    CONSTRAINT "Уязвимость_Дата_обнаружения_check" CHECK (("Дата_обнаружения" <= CURRENT_DATE)),
+    CONSTRAINT "Уязвимость_Оценка_cvss_check" CHECK ((("Оценка_cvss" >= (0)::numeric) AND ("Оценка_cvss" <= (10)::numeric)))
+);
+
+
+ALTER TABLE public."Уязвимость" OWNER TO postgres;
+
+--
+-- TOC entry 257 (class 1259 OID 18218)
+-- Name: Эксплуатируемая_уязвимость; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public."Эксплуатируемая_уязвимость" (
+    "id_Эксплуатации" integer CONSTRAINT "Эксплуатируем_id_Эксплуатаци_not_null" NOT NULL,
+    "id_Инцидента" integer CONSTRAINT "Эксплуатируемая__id_Инцидента_not_null" NOT NULL,
+    "id_Уязвимости" integer CONSTRAINT "Эксплуатируемая_id_Уязвимости_not_null" NOT NULL,
+    "Статус_эксплуатации" character varying(50) CONSTRAINT "Эксплуатируем_Статус_эксплу_not_null" NOT NULL,
+    "Дата_подтверждения" timestamp without time zone CONSTRAINT "Эксплуатируем_Дата_подтверж_not_null" NOT NULL,
+    "Детали_компрометации" text
+);
+
+
+ALTER TABLE public."Эксплуатируемая_уязвимость" OWNER TO postgres;
+
+--
+-- TOC entry 4913 (class 0 OID 16390)
+-- Dependencies: 225
+-- Data for Name: pga_jobagent; Type: TABLE DATA; Schema: pgagent; Owner: postgres
+--
+
+COPY pgagent.pga_jobagent (jagpid, jaglogintime, jagstation) FROM stdin;
+10284	2026-04-28 14:29:29.10764+07	LAPTOP-FREID6MH
+\.
+
+
+--
+-- TOC entry 4914 (class 0 OID 16402)
+-- Dependencies: 227
+-- Data for Name: pga_jobclass; Type: TABLE DATA; Schema: pgagent; Owner: postgres
+--
+
+COPY pgagent.pga_jobclass (jclid, jclname) FROM stdin;
+\.
+
+
+--
+-- TOC entry 4915 (class 0 OID 16414)
+-- Dependencies: 229
+-- Data for Name: pga_job; Type: TABLE DATA; Schema: pgagent; Owner: postgres
+--
+
+COPY pgagent.pga_job (jobid, jobjclid, jobname, jobdesc, jobhostagent, jobenabled, jobcreated, jobchanged, jobagentid, jobnextrun, joblastrun) FROM stdin;
+\.
+
+
+--
+-- TOC entry 4917 (class 0 OID 16480)
+-- Dependencies: 233
+-- Data for Name: pga_schedule; Type: TABLE DATA; Schema: pgagent; Owner: postgres
+--
+
+COPY pgagent.pga_schedule (jscid, jscjobid, jscname, jscdesc, jscenabled, jscstart, jscend, jscminutes, jschours, jscweekdays, jscmonthdays, jscmonths) FROM stdin;
+\.
+
+
+--
+-- TOC entry 4918 (class 0 OID 16519)
+-- Dependencies: 235
+-- Data for Name: pga_exception; Type: TABLE DATA; Schema: pgagent; Owner: postgres
+--
+
+COPY pgagent.pga_exception (jexid, jexscid, jexdate, jextime) FROM stdin;
+\.
+
+
+--
+-- TOC entry 4919 (class 0 OID 16535)
+-- Dependencies: 237
+-- Data for Name: pga_joblog; Type: TABLE DATA; Schema: pgagent; Owner: postgres
+--
+
+COPY pgagent.pga_joblog (jlgid, jlgjobid, jlgstatus, jlgstart, jlgduration) FROM stdin;
+\.
+
+
+--
+-- TOC entry 4916 (class 0 OID 16446)
+-- Dependencies: 231
+-- Data for Name: pga_jobstep; Type: TABLE DATA; Schema: pgagent; Owner: postgres
+--
+
+COPY pgagent.pga_jobstep (jstid, jstjobid, jstname, jstdesc, jstenabled, jstkind, jstcode, jstconnstr, jstdbname, jstonerror, jscnextrun) FROM stdin;
+\.
+
+
+--
+-- TOC entry 4920 (class 0 OID 16555)
+-- Dependencies: 239
+-- Data for Name: pga_jobsteplog; Type: TABLE DATA; Schema: pgagent; Owner: postgres
+--
+
+COPY pgagent.pga_jobsteplog (jslid, jsljlgid, jsljstid, jslstatus, jslresult, jslstart, jslduration, jsloutput) FROM stdin;
+\.
+
+
+--
+-- TOC entry 5255 (class 0 OID 18313)
+-- Dependencies: 262
+-- Data for Name: Журнал_аудита; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Журнал_аудита" ("id_ЗаписиАудита", "Наименование_таблицы", "id_ЗатронутойЗаписи", "Тип_действия", "Старое_значение", "Новое_значение", "id_Сотрудника_инициатора", "Дата_время_изменения") FROM stdin;
+1	Инцидент	3	INSERT	\N	{"Номер": "INC-2021-001"}	2	2021-12-15 09:00:00
+2	Инцидент	3	UPDATE	{"Статус": "Новый"}	{"Статус": "Устранён"}	2	2021-12-17 16:30:00
+3	Уязвимость	13	INSERT	\N	{"CVE": "CVE-2025-1200"}	1	2025-01-15 08:00:00
+4	Уязвимость	14	INSERT	\N	{"CVE": "CVE-2026-1001"}	1	2026-03-01 09:00:00
+\.
+
+
+--
+-- TOC entry 5256 (class 0 OID 18331)
+-- Dependencies: 263
+-- Data for Name: Журнал_коммуникаций; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Журнал_коммуникаций" ("id_Сообщения", "id_Связанного_инцидента", "id_Автора_сообщения", "Текст_сообщения", "Дата_время_создания") FROM stdin;
+1	3	2	Обнаружена критическая уязвимость Log4Shell, требуется срочное устранение	2021-12-15 09:15:00
+2	3	5	Приступаю к установке патча	2021-12-16 10:00:00
+3	3	2	Патч успешно установлен, уязвимость устранена	2021-12-17 16:30:00
+4	10	4	Зафиксирована атака на платежный шлюз	2024-02-18 11:45:00
+5	10	5	Начинаю анализ логов	2024-02-19 09:00:00
+6	11	3	Подозрительная активность в БД	2024-03-01 14:15:00
+7	11	11	Провожу аудит доступа	2024-03-02 10:00:00
+8	14	2	Критическая уязвимость CVE-2025-1200 на веб-сервере	2025-01-20 10:15:00
+9	14	5	Начинаю установку обновления	2025-01-21 09:00:00
+10	19	4	Новая критическая уязвимость CVE-2026-1001	2026-03-05 13:30:00
+11	19	5	Ожидаю одобрения на установку патча	2026-03-06 10:00:00
+12	20	11	Уязвимость в PostgreSQL требует обновления	2026-03-10 11:30:00
+\.
+
+
+--
+-- TOC entry 5237 (class 0 OID 17988)
+-- Dependencies: 244
+-- Data for Name: Информационный_актив; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Информационный_актив" ("id_Актива", "Наименование_актива", "Физическое_расположение", "Дата_ввода_в_эксплуатацию", "id_Подразделения", "id_ТипаАктива", "id_Зоны", "Количество_инцидентов") FROM stdin;
+1	Веб-сервер APP01	ЦОД, стойка А12	2021-01-15	1	1	1	5
+2	База данных Oracle	ЦОД, стойка В05	2020-06-10	6	9	2	8
+3	Файловый сервер FS01	ЦОД, стойка С03	2019-11-20	1	1	2	3
+4	Рабочая станция бухгалтера	Офис, каб. 204	2022-02-01	5	2	2	1
+5	Маршрутизатор Core_R1	ЦОД, стойка А01	2018-09-15	4	3	3	2
+6	Облачное хранилище S3	Yandex Cloud	2023-01-10	1	4	6	4
+7	Система мониторинга Zabbix	ЦОД, стойка D10	2020-03-25	4	1	2	4
+8	Платежный шлюз PGW01	ЦОД, стойка Е02	2021-07-14	2	1	4	12
+9	Почтовый сервер Exchange	ЦОД, стойка F08	2019-05-30	1	1	2	6
+10	Система резервного копирования	ЦОД, стойка G12	2020-10-05	1	5	2	0
+11	Ноутбук разработчика	Офис, каб. 301	2022-06-15	3	6	5	1
+12	Сетевой коммутатор SW_Core	ЦОД, стойка Н01	2018-12-01	4	3	3	1
+13	Система 1С Предприятие	ЦОД, стойка J03	2021-09-20	1	9	2	7
+14	VPN-шлюз	ЦОД, стойка K07	2020-11-10	4	3	1	3
+15	GitLab сервер	ЦОД, стойка L02	2022-03-01	3	1	7	2
+16	SIEM система	ЦОД, стойка M09	2021-05-25	2	1	3	9
+17	Доменная контроллер DC01	ЦОД, стойка N04	2019-12-01	1	1	3	11
+18	Терминальный сервер	ЦОД, стойка O08	2020-07-19	1	1	2	5
+\.
+
+
+--
+-- TOC entry 5249 (class 0 OID 18171)
+-- Dependencies: 256
+-- Data for Name: Инцидент; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Инцидент" ("id_Инцидента", "Номер_инцидента", "Дата_регистрации", "id_СтатусаИнцидента", "id_Приоритета", "Описание_инцидента", "id_Затронутого_актива", "id_ТипаУгрозы", "id_Ответственного_сотрудника", "id_ИсточникаИнцидента", "Дата_закрытия") FROM stdin;
+1	INC-2020-001	2020-08-15 10:30:00	5	4	Атака Zerologon на доменный контроллер	17	4	2	1	2020-08-20 15:00:00
+2	INC-2020-002	2020-03-20 14:00:00	5	3	Всплеск SMB трафика	2	2	3	3	2020-03-22 11:00:00
+3	INC-2021-001	2021-12-15 09:00:00	5	4	Обнаружение Log4Shell на веб-сервере	1	9	2	1	2021-12-18 16:00:00
+4	INC-2021-002	2021-03-10 11:00:00	5	4	Атака ProxyLogon на почтовый сервер	9	4	2	1	2021-03-15 14:00:00
+5	INC-2021-003	2021-07-10 08:00:00	5	3	Попытка эксплуатации PrintNightmare	8	1	4	3	2021-07-14 17:00:00
+6	INC-2022-001	2022-04-05 10:00:00	5	4	Spring4Shell атака на 1С сервер	13	9	11	1	2022-04-08 12:00:00
+7	INC-2022-002	2022-06-10 14:30:00	5	4	Confluence RCE	15	9	7	1	2022-06-15 10:00:00
+8	INC-2023-001	2023-03-18 13:00:00	5	4	Outlook EoP атака	11	8	7	2	2023-03-22 14:00:00
+9	INC-2024-001	2024-01-15 09:00:00	5	3	Веб-сервер APP01 обнаружена критическая уязвимость	1	4	2	1	2024-01-20 15:00:00
+10	INC-2024-002	2024-02-18 11:30:00	5	4	Атака на платежный шлюз	8	4	4	1	2024-02-25 16:00:00
+11	INC-2024-003	2024-03-01 14:00:00	2	3	Несанкционированный доступ к БД	2	4	3	3	\N
+12	INC-2024-004	2024-03-10 10:00:00	2	2	Фишинговая атака на сотрудников	4	3	3	2	\N
+13	INC-2024-005	2024-04-05 09:00:00	5	3	DDoS атака на веб-сервер	1	2	5	1	2024-04-07 18:00:00
+14	INC-2025-001	2025-01-20 10:00:00	5	4	Критическая уязвимость на веб-сервере	1	4	2	1	2025-01-25 14:00:00
+15	INC-2025-002	2025-02-25 09:00:00	2	3	Spring Boot уязвимость	13	9	11	3	\N
+16	INC-2025-003	2025-06-18 11:00:00	5	3	Платежный шлюз уязвимость	8	4	4	1	2025-06-22 16:00:00
+17	INC-2026-001	2026-01-25 09:00:00	5	4	Новая уязвимость на веб-сервере	1	4	2	1	2026-01-30 15:00:00
+18	INC-2026-002	2026-02-01 10:00:00	2	3	Windows уязвимость на БД	2	1	3	3	\N
+19	INC-2026-003	2026-03-05 13:00:00	1	4	Мартовская критическая уязвимость	8	4	4	1	\N
+20	INC-2026-004	2026-03-10 11:00:00	1	3	PostgreSQL уязвимость	13	4	11	1	\N
+\.
+
+
+--
+-- TOC entry 5248 (class 0 OID 18162)
+-- Dependencies: 255
+-- Data for Name: Источник_инцидента; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Источник_инцидента" ("id_ИсточникаИнцидента", "Наименование_источника", "Описание_источника") FROM stdin;
+1	SIEM	Система мониторинга событий ИБ
+2	Сотрудник	Сообщение от сотрудника компании
+3	Сканер	Регулярное сканирование
+4	Внешний источник	Уведомление от регулятора или партнера
+5	Антивирус	Срабатывание антивирусного ПО
+6	DLP	Система защиты от утечек данных
+7	EDR	Система обнаружения угроз на конечных точках
+\.
+
+
+--
+-- TOC entry 5239 (class 0 OID 18027)
+-- Dependencies: 246
+-- Data for Name: Источник_обнаружения; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Источник_обнаружения" ("id_ИсточникаОбнаружения", "Наименование", "Тип_источника", "Описание") FROM stdin;
+1	Nessus Scanner	Автоматический	Сканер уязвимостей Tenable
+2	OpenVAS	Автоматический	Open Vulnerability Assessment System
+3	SIEM ArcSight	Автоматический	Анализ событий безопасности
+4	Ручной аудит	Ручной	Проверка специалистом ИБ
+5	Pentest	Ручной	Результаты пентеста
+6	Заявка пользователя	Ручной	Сообщение от пользователя
+7	Qualys	Автоматический	Облачный сканер уязвимостей
+\.
+
+
+--
+-- TOC entry 5253 (class 0 OID 18256)
+-- Dependencies: 260
+-- Data for Name: Мера_устранения; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Мера_устранения" ("id_МерыУстранения", "id_ТипаМеры", "Описание_мероприятия", "id_СтатусаМеры", "id_Исполнителя", "id_Связанного_инцидента", "Крайний_срок_выполнения", "Дата_фактического_выполнения", "Дата_создания_меры") FROM stdin;
+1	1	Установка патча Log4Shell	3	5	3	2026-05-18	2026-05-17 00:00:00	2026-05-15 00:00:00
+2	1	Установка патча для Exchange	3	5	4	2026-05-22	2026-05-20 00:00:00	2026-05-18 00:00:00
+3	2	Изменение конфигурации файрвола	3	6	11	2026-06-05	2026-06-03 00:00:00	2026-06-01 00:00:00
+4	5	Блокировка подозрительного IP	3	6	12	2026-06-12	2026-06-11 00:00:00	2026-06-10 00:00:00
+5	3	Изоляция зараженного сервера	3	5	13	2026-06-07	2026-06-06 00:00:00	2026-06-05 00:00:00
+6	1	Патч для Spring4Shell	3	11	6	2026-05-30	2026-05-25 00:00:00	2026-05-20 00:00:00
+7	1	Критический патч 2025	3	5	14	2026-05-24	2026-05-23 00:00:00	2026-05-20 00:00:00
+8	1	Патч для Spring Boot	2	11	15	2026-06-05	\N	2026-05-25 00:00:00
+9	1	Патч для платежного шлюза	3	5	16	2026-06-21	2026-06-20 00:00:00	2026-06-18 00:00:00
+10	1	Патч для Outlook уязвимости	3	5	17	2026-06-29	2026-06-28 00:00:00	2026-06-25 00:00:00
+11	1	Патч для БД	2	11	18	2026-07-08	\N	2026-07-01 00:00:00
+12	1	Патч для мартовской уязвимости	1	5	19	2026-06-12	\N	2026-06-05 00:00:00
+13	2	Настройка PostgreSQL	1	11	20	2026-06-18	\N	2026-06-10 00:00:00
+\.
+
+
+--
+-- TOC entry 5244 (class 0 OID 18101)
+-- Dependencies: 251
+-- Data for Name: Нахождение_уязвимости; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Нахождение_уязвимости" ("id_Находки", "id_Актива", "id_Уязвимости", "id_Сканирования", "id_СтатусаНахождения", "id_Ответственного_сотрудника", "Крайний_срок_устранения", "Дата_фактического_устранения", "Признак_нарушения_sla") FROM stdin;
+1	1	5	1	3	2	2024-01-20	2024-01-18 00:00:00	f
+2	2	1	2	3	3	2024-02-25	2024-02-20 00:00:00	f
+3	8	6	3	3	4	2024-03-15	2024-03-12 00:00:00	f
+4	8	7	3	2	4	2024-03-20	\N	t
+5	13	8	4	3	11	2025-01-25	2025-01-22 00:00:00	f
+6	16	7	2	2	2	2024-02-28	\N	t
+7	9	6	1	3	2	2024-01-25	2024-01-22 00:00:00	f
+8	17	1	2	3	3	2024-02-22	2024-02-19 00:00:00	f
+9	1	8	1	3	2	2024-01-18	2024-01-16 00:00:00	f
+10	8	8	3	2	4	2024-03-18	\N	t
+11	8	9	3	1	\N	2024-03-25	\N	f
+12	14	2	5	3	6	2025-06-20	2025-06-18 00:00:00	f
+13	1	13	4	3	2	2025-01-25	2025-01-23 00:00:00	f
+14	2	11	4	2	3	2025-01-28	\N	t
+15	8	12	6	3	4	2026-01-30	2026-01-28 00:00:00	f
+16	2	14	7	1	\N	2026-03-15	\N	f
+17	8	14	7	1	4	2026-03-15	\N	f
+\.
+
+
+--
+-- TOC entry 5233 (class 0 OID 17944)
+-- Dependencies: 240
+-- Data for Name: Подразделение; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Подразделение" ("id_Подразделения", "Наименование", "Описание") FROM stdin;
+1	Департамент информационных технологий	Отвечает за ИТ-инфраструктуру компании
+2	Отдел информационной безопасности	Обеспечивает защиту информационных активов
+3	Отдел разработки ПО	Разрабатывает и сопровождает программное обеспечение
+4	Отдел сетевой инфраструктуры	Управляет сетевой инфраструктурой
+5	Департамент управления рисками	Оценивает и управляет ИТ-рисками
+6	Отдел баз данных	Администрирование СУБД
+7	Служба поддержки	Help Desk и сопровождение пользователей
+\.
+
+
+--
+-- TOC entry 5254 (class 0 OID 18291)
+-- Dependencies: 261
+-- Data for Name: Политика_sla; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Политика_sla" ("id_Политики", "id_УровняКритичности", "id_Приоритета", "Макс_время_реакции_часы", "Макс_время_устранения_часы") FROM stdin;
+1	4	4	1	72
+2	4	3	2	96
+3	3	4	2	48
+4	3	3	4	72
+5	2	2	8	120
+6	1	1	24	168
+\.
+
+
+--
+-- TOC entry 5246 (class 0 OID 18145)
+-- Dependencies: 253
+-- Data for Name: Приоритет_инцидента; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Приоритет_инцидента" ("id_Приоритета", "Наименование_приоритета", "Норматив_реакции_часы") FROM stdin;
+1	Низкий	72
+2	Средний	24
+3	Высокий	8
+4	Крит	1
+\.
+
+
+--
+-- TOC entry 5241 (class 0 OID 18063)
+-- Dependencies: 248
+-- Data for Name: Репозиторий_патчей; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Репозиторий_патчей" ("id_Патча", "Номер_статьи_kb", "id_Уязвимости", "Дата_выпуска", "Доступен_для_установки") FROM stdin;
+1	KB4565351	1	2020-08-15	t
+2	KB4534310	2	2020-01-20	t
+3	KB4551762	3	2020-03-20	t
+4	KB4565524	4	2020-07-20	t
+5	KB5019966	5	2021-12-15	t
+6	KB5000871	6	2021-03-10	t
+7	KB5012170	8	2022-04-10	t
+8	KB5023698	11	2023-03-20	t
+9	KB5034765	12	2024-02-20	t
+10	KB5041234	13	2025-01-25	t
+11	KB5056789	14	2026-03-10	f
+\.
+
+
+--
+-- TOC entry 5236 (class 0 OID 17979)
+-- Dependencies: 243
+-- Data for Name: Сетевая_зона; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Сетевая_зона" ("id_Зоны", "Наименование_зоны", "Уровень_безопасности") FROM stdin;
+1	DMZ	3
+2	Внутренняя сеть	2
+3	Административная сеть	1
+4	Платежная сеть PCI DSS	5
+5	Wi-Fi сеть	2
+6	Облачная инфраструктура	3
+7	Тестовая среда	1
+8	Разработка	1
+\.
+
+
+--
+-- TOC entry 5257 (class 0 OID 18353)
+-- Dependencies: 264
+-- Data for Name: Сетевой_адрес; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Сетевой_адрес" (id_ip, "Октет1", "Октет2", "Октет3", "Октет4", "id_Актива") FROM stdin;
+1	10	0	1	10	1
+2	10	0	1	15	2
+3	10	0	1	20	3
+4	192	168	1	50	4
+5	10	0	0	1	5
+6	10	0	2	100	7
+7	10	0	1	30	8
+8	10	0	1	25	9
+9	10	0	2	50	10
+10	192	168	2	100	11
+11	10	0	0	5	12
+12	10	0	1	40	13
+13	10	0	1	45	14
+14	172	16	0	10	15
+15	10	0	3	20	16
+16	10	0	0	10	17
+17	10	0	1	60	18
+\.
+
+
+--
+-- TOC entry 5243 (class 0 OID 18085)
+-- Dependencies: 250
+-- Data for Name: Сканирование; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Сканирование" ("id_Сканирования", "Наименование_инструмента", "Дата_время_начала", "Дата_время_окончания", "Область_сканирования", "id_Сотрудника_инициатора") FROM stdin;
+1	Nessus	2024-01-10 09:00:00	2024-01-10 15:30:00	DMZ сегмент	2
+2	OpenVAS	2024-02-15 10:00:00	2024-02-15 18:00:00	Внутренняя сеть	3
+3	Qualys	2024-03-05 08:00:00	2024-03-05 16:00:00	Платежная инфраструктура	4
+4	Nessus	2025-01-15 09:00:00	2025-01-15 16:30:00	Все сегменты	2
+5	Qualys	2025-06-10 08:00:00	2025-06-10 15:00:00	Веб-сервера	4
+6	OpenVAS	2026-01-20 10:00:00	2026-01-20 17:00:00	Инфраструктура	3
+7	Nessus	2026-03-01 09:00:00	2026-03-01 16:00:00	Все системы	2
+\.
+
+
+--
+-- TOC entry 5234 (class 0 OID 17953)
+-- Dependencies: 241
+-- Data for Name: Сотрудник; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Сотрудник" ("id_Сотрудника", "Фамилия", "Имя", "Отчество", "Должность", "Дата_приема", "Телефон", "Электронная_почта", "id_Подразделения") FROM stdin;
+1	Иванов	Иван	Иванович	Начальник отдела ИБ	2018-03-15	+73831234567	i.ivanov@company.ru	2
+2	Петров	Петр	Петрович	Ведущий специалист по ИБ	2019-06-20	+73832345678	p.petrov@company.ru	2
+3	Сидоров	Алексей	Владимирович	Аналитик ИБ	2020-01-10	+73833456789	a.sidorov@company.ru	2
+4	Кузнецова	Мария	Андреевна	Специалист по уязвимостям	2021-02-14	+73834567890	m.kuznetsova@company.ru	2
+5	Соколов	Дмитрий	Сергеевич	Системный администратор	2019-09-01	+73835678901	d.sokolov@company.ru	1
+6	Михайлова	Анна	Викторовна	Сетевой инженер	2020-05-18	+73836789012	a.mikhailova@company.ru	4
+7	Волков	Артем	Николаевич	Разработчик	2021-11-22	+73837890123	a.volkov@company.ru	3
+8	Морозов	Игорь	Алексеевич	Руководитель ИТ	2017-04-10	+73838901234	i.morozov@company.ru	1
+9	Новикова	Екатерина	Дмитриевна	Менеджер по рискам	2019-12-01	+73839012345	e.novikova@company.ru	5
+10	Козлов	Павел	Андреевич	Специалист SOC	2020-08-30	+73831238907	p.kozlov@company.ru	2
+11	Алексеев	Денис	Сергеевич	Администратор БД	2021-03-25	+73832349018	d.alekseev@company.ru	6
+12	Егорова	Ольга	Владимировна	Инженер поддержки	2022-01-17	+73833450129	o.egorova@company.ru	7
+\.
+
+
+--
+-- TOC entry 5245 (class 0 OID 18137)
+-- Dependencies: 252
+-- Data for Name: Статус_инцидента; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Статус_инцидента" ("id_СтатусаИнцидента", "Наименование_статуса", "Флаг_завершения") FROM stdin;
+1	Новый	f
+2	В работе	f
+3	На рассмотрении	f
+4	Устранён	f
+5	Закрыт	t
+6	Отклонён	t
+\.
+
+
+--
+-- TOC entry 5252 (class 0 OID 18248)
+-- Dependencies: 259
+-- Data for Name: Статус_меры; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Статус_меры" ("id_СтатусаМеры", "Наименование_статуса_меры", "Флаг_завершения_меры") FROM stdin;
+1	Запланировано	f
+2	В работе	f
+3	Выполнено	t
+4	Отменено	t
+5	Просрочено	f
+\.
+
+
+--
+-- TOC entry 5242 (class 0 OID 18077)
+-- Dependencies: 249
+-- Data for Name: Статус_нахождения; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Статус_нахождения" ("id_СтатусаНахождения", "Наименование_статуса", "Флаг_закрытия") FROM stdin;
+1	Обнаружена	f
+2	В работе	f
+3	Устранена	t
+4	Подтверждена	f
+5	Отклонена	t
+6	На доработке	f
+\.
+
+
+--
+-- TOC entry 5235 (class 0 OID 17971)
+-- Dependencies: 242
+-- Data for Name: Тип_актива; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Тип_актива" ("id_ТипаАктива", "Наименование_типа", "Критичность_инфраструктуры") FROM stdin;
+1	Сервер	t
+2	Рабочая станция	f
+3	Сетевое устройство	t
+4	Облачный ресурс	t
+5	Система хранения данных	t
+6	Мобильное устройство	f
+7	Принтер/МФУ	f
+8	ПО	t
+9	База данных	t
+\.
+
+
+--
+-- TOC entry 5251 (class 0 OID 18240)
+-- Dependencies: 258
+-- Data for Name: Тип_меры; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Тип_меры" ("id_ТипаМеры", "Наименование_типа_меры", "Требует_простоя_системы") FROM stdin;
+1	Установка патча	t
+2	Изменение конфигурации	f
+3	Изоляция актива	t
+4	Восстановление из бэкапа	t
+5	Блокировка доступа	f
+6	Перезапуск сервиса	t
+7	Информирование	f
+\.
+
+
+--
+-- TOC entry 5247 (class 0 OID 18154)
+-- Dependencies: 254
+-- Data for Name: Тип_угрозы; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Тип_угрозы" ("id_ТипаУгрозы", "Наименование_угрозы", "Категория_угрозы", "Уровень_риска") FROM stdin;
+1	Вредоносное ПО	Техническая	9
+2	DDoS-атака	Техническая	7
+3	Социальная инженерия	Человеческая	8
+4	Несанкционированный доступ	Техническая	9
+5	Утечка данных	Техническая	10
+6	Физическое воздействие	Физическая	6
+7	Ошибка конфигурации	Техническая	5
+8	Внутренняя угроза	Человеческая	7
+9	Web-атака	Техническая	8
+10	Криптоатака	Техническая	7
+\.
+
+
+--
+-- TOC entry 5238 (class 0 OID 18016)
+-- Dependencies: 245
+-- Data for Name: Уровень_критичности; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Уровень_критичности" ("id_УровняКритичности", "Наименование", "Минимальный_cvss", "Максимальный_cvss") FROM stdin;
+1	Низкий	0.0	3.9
+2	Средний	4.0	6.9
+3	Высокий	7.0	8.9
+4	Критический	9.0	10.0
+\.
+
+
+--
+-- TOC entry 5240 (class 0 OID 18037)
+-- Dependencies: 247
+-- Data for Name: Уязвимость; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Уязвимость" ("id_Уязвимости", "Код_cve", "Заголовок", "Описание", "Оценка_cvss", "Дата_обнаружения", "id_УровняКритичности", "id_ИсточникаОбнаружения") FROM stdin;
+1	CVE-2020-1472	Zerologon	Уязвимость повышения привилегий в Netlogon	10.0	2020-08-11	4	1
+2	CVE-2020-0601	CurveBall	Уязвимость криптографии в Windows	8.1	2020-01-14	3	1
+3	CVE-2020-0796	SMBGhost	Уязвимость сжатия SMBv3	10.0	2020-03-12	4	1
+4	CVE-2020-1350	SIGRed	Уязвимость в DNS Windows Server	10.0	2020-07-14	4	1
+5	CVE-2021-44228	Log4Shell	Уязвимость удаленного выполнения кода в Log4j	10.0	2021-12-10	4	1
+6	CVE-2021-26855	ProxyLogon	Уязвимость в Microsoft Exchange Server	9.8	2021-03-02	4	3
+7	CVE-2021-34527	PrintNightmare	Уязвимость удаленного выполнения кода в Print Spooler	8.8	2021-07-01	3	1
+8	CVE-2022-22965	Spring4Shell	Уязвимость в Spring Framework	9.8	2022-03-31	4	2
+9	CVE-2022-26134	Confluence RCE	Уязвимость в Atlassian Confluence	9.8	2022-06-03	4	3
+10	CVE-2022-30190	Follina	Уязвимость в Microsoft Support Diagnostic Tool	7.8	2022-05-30	3	3
+11	CVE-2023-23397	Outlook EoP	Повышение привилегий в Microsoft Outlook	9.8	2023-03-14	4	3
+12	CVE-2024-21413	Outlook RCE	Уязвимость удаленного выполнения кода в Outlook	9.8	2024-02-13	4	3
+13	CVE-2025-1200	New Vulnerability 2025	Уязвимость обнаруженная в 2025 году	9.0	2025-01-15	4	1
+14	CVE-2026-1001	March 2026 Vuln	Уязвимость обнаруженная в марте 2026	9.5	2026-03-01	4	3
+\.
+
+
+--
+-- TOC entry 5250 (class 0 OID 18218)
+-- Dependencies: 257
+-- Data for Name: Эксплуатируемая_уязвимость; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public."Эксплуатируемая_уязвимость" ("id_Эксплуатации", "id_Инцидента", "id_Уязвимости", "Статус_эксплуатации", "Дата_подтверждения", "Детали_компрометации") FROM stdin;
+1	1	1	Успешно	2020-08-15 11:00:00	Атакующий повысил привилегии через Netlogon
+2	2	3	Попытка	2020-03-20 14:30:00	Зафиксирована попытка эксплуатации SMBGhost, атака заблокирована
+3	3	5	Успешно	2021-12-15 09:30:00	Эксплуатация Log4Shell через HTTP заголовки
+4	4	6	Успешно	2021-03-10 11:30:00	Атака ProxyLogon на почтовый сервер
+5	5	7	Попытка	2021-07-10 08:30:00	Попытка эксплуатации PrintNightmare, своевременно обнаружена
+6	6	8	Успешно	2022-04-05 10:30:00	Эксплуатация Spring4Shell на 1С сервере
+7	7	9	Успешно	2022-06-10 15:00:00	Атака на Confluence сервер
+8	8	11	Попытка	2023-03-18 13:30:00	Попытка эксплуатации Outlook EoP
+9	9	5	Успешно	2024-01-15 09:20:00	Повторная эксплуатация Log4Shell на веб-сервере
+10	10	6	Успешно	2024-02-18 12:00:00	Атака на платежный шлюз через ProxyLogon
+11	11	1	Попытка	2024-03-01 14:30:00	Попытка Zerologon, атака отражена
+12	14	13	Успешно	2025-01-20 10:20:00	Эксплуатация новой уязвимости 2025 года
+13	16	12	Попытка	2025-06-18 11:30:00	Попытка эксплуатации Outlook RCE
+14	17	12	Успешно	2026-01-25 09:30:00	Успешная атака через Outlook RCE
+15	19	14	Успешно	2026-03-05 13:45:00	Эксплуатация мартовской критической уязвимости CVE-2026-1001
+\.
+
+
+--
+-- TOC entry 5049 (class 2606 OID 18325)
+-- Name: Журнал_аудита Журнал_аудита_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Журнал_аудита"
+    ADD CONSTRAINT "Журнал_аудита_pkey" PRIMARY KEY ("id_ЗаписиАудита");
+
+
+--
+-- TOC entry 5051 (class 2606 OID 18342)
+-- Name: Журнал_коммуникаций Журнал_коммуникаций_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Журнал_коммуникаций"
+    ADD CONSTRAINT "Журнал_коммуникаций_pkey" PRIMARY KEY ("id_Сообщения");
+
+
+--
+-- TOC entry 5013 (class 2606 OID 18000)
+-- Name: Информационный_актив Информационный_актив_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Информационный_актив"
+    ADD CONSTRAINT "Информационный_актив_pkey" PRIMARY KEY ("id_Актива");
+
+
+--
+-- TOC entry 5037 (class 2606 OID 18187)
+-- Name: Инцидент Инцидент_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Инцидент"
+    ADD CONSTRAINT "Инцидент_pkey" PRIMARY KEY ("id_Инцидента");
+
+
+--
+-- TOC entry 5035 (class 2606 OID 18170)
+-- Name: Источник_инцидента Источник_инцидента_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Источник_инцидента"
+    ADD CONSTRAINT "Источник_инцидента_pkey" PRIMARY KEY ("id_ИсточникаИнцидента");
+
+
+--
+-- TOC entry 5017 (class 2606 OID 18036)
+-- Name: Источник_обнаружения Источник_обнаружения_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Источник_обнаружения"
+    ADD CONSTRAINT "Источник_обнаружения_pkey" PRIMARY KEY ("id_ИсточникаОбнаружения");
+
+
+--
+-- TOC entry 5045 (class 2606 OID 18270)
+-- Name: Мера_устранения Мера_устранения_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Мера_устранения"
+    ADD CONSTRAINT "Мера_устранения_pkey" PRIMARY KEY ("id_МерыУстранения");
+
+
+--
+-- TOC entry 5027 (class 2606 OID 18111)
+-- Name: Нахождение_уязвимости Нахождение_уязвимости_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Нахождение_уязвимости"
+    ADD CONSTRAINT "Нахождение_уязвимости_pkey" PRIMARY KEY ("id_Находки");
+
+
+--
+-- TOC entry 5005 (class 2606 OID 17952)
+-- Name: Подразделение Подразделение_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Подразделение"
+    ADD CONSTRAINT "Подразделение_pkey" PRIMARY KEY ("id_Подразделения");
+
+
+--
+-- TOC entry 5047 (class 2606 OID 18302)
+-- Name: Политика_sla Политика_sla_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Политика_sla"
+    ADD CONSTRAINT "Политика_sla_pkey" PRIMARY KEY ("id_Политики");
+
+
+--
+-- TOC entry 5031 (class 2606 OID 18153)
+-- Name: Приоритет_инцидента Приоритет_инцидента_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Приоритет_инцидента"
+    ADD CONSTRAINT "Приоритет_инцидента_pkey" PRIMARY KEY ("id_Приоритета");
+
+
+--
+-- TOC entry 5021 (class 2606 OID 18071)
+-- Name: Репозиторий_патчей Репозиторий_патчей_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Репозиторий_патчей"
+    ADD CONSTRAINT "Репозиторий_патчей_pkey" PRIMARY KEY ("id_Патча");
+
+
+--
+-- TOC entry 5011 (class 2606 OID 17987)
+-- Name: Сетевая_зона Сетевая_зона_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Сетевая_зона"
+    ADD CONSTRAINT "Сетевая_зона_pkey" PRIMARY KEY ("id_Зоны");
+
+
+--
+-- TOC entry 5053 (class 2606 OID 18367)
+-- Name: Сетевой_адрес Сетевой_адрес_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Сетевой_адрес"
+    ADD CONSTRAINT "Сетевой_адрес_pkey" PRIMARY KEY (id_ip);
+
+
+--
+-- TOC entry 5025 (class 2606 OID 18095)
+-- Name: Сканирование Сканирование_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Сканирование"
+    ADD CONSTRAINT "Сканирование_pkey" PRIMARY KEY ("id_Сканирования");
+
+
+--
+-- TOC entry 5007 (class 2606 OID 17965)
+-- Name: Сотрудник Сотрудник_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Сотрудник"
+    ADD CONSTRAINT "Сотрудник_pkey" PRIMARY KEY ("id_Сотрудника");
+
+
+--
+-- TOC entry 5029 (class 2606 OID 18144)
+-- Name: Статус_инцидента Статус_инцидента_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Статус_инцидента"
+    ADD CONSTRAINT "Статус_инцидента_pkey" PRIMARY KEY ("id_СтатусаИнцидента");
+
+
+--
+-- TOC entry 5043 (class 2606 OID 18255)
+-- Name: Статус_меры Статус_меры_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Статус_меры"
+    ADD CONSTRAINT "Статус_меры_pkey" PRIMARY KEY ("id_СтатусаМеры");
+
+
+--
+-- TOC entry 5023 (class 2606 OID 18084)
+-- Name: Статус_нахождения Статус_нахождения_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Статус_нахождения"
+    ADD CONSTRAINT "Статус_нахождения_pkey" PRIMARY KEY ("id_СтатусаНахождения");
+
+
+--
+-- TOC entry 5009 (class 2606 OID 17978)
+-- Name: Тип_актива Тип_актива_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Тип_актива"
+    ADD CONSTRAINT "Тип_актива_pkey" PRIMARY KEY ("id_ТипаАктива");
+
+
+--
+-- TOC entry 5041 (class 2606 OID 18247)
+-- Name: Тип_меры Тип_меры_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Тип_меры"
+    ADD CONSTRAINT "Тип_меры_pkey" PRIMARY KEY ("id_ТипаМеры");
+
+
+--
+-- TOC entry 5033 (class 2606 OID 18161)
+-- Name: Тип_угрозы Тип_угрозы_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Тип_угрозы"
+    ADD CONSTRAINT "Тип_угрозы_pkey" PRIMARY KEY ("id_ТипаУгрозы");
+
+
+--
+-- TOC entry 5015 (class 2606 OID 18026)
+-- Name: Уровень_критичности Уровень_критичности_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Уровень_критичности"
+    ADD CONSTRAINT "Уровень_критичности_pkey" PRIMARY KEY ("id_УровняКритичности");
+
+
+--
+-- TOC entry 5019 (class 2606 OID 18052)
+-- Name: Уязвимость Уязвимость_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Уязвимость"
+    ADD CONSTRAINT "Уязвимость_pkey" PRIMARY KEY ("id_Уязвимости");
+
+
+--
+-- TOC entry 5039 (class 2606 OID 18229)
+-- Name: Эксплуатируемая_уязвимость Эксплуатируемая_уязвимость_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Эксплуатируемая_уязвимость"
+    ADD CONSTRAINT "Эксплуатируемая_уязвимость_pkey" PRIMARY KEY ("id_Эксплуатации");
+
+
+--
+-- TOC entry 5085 (class 2620 OID 18517)
+-- Name: Уязвимость trg_защита_связ_уязвимостей; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER "trg_защита_связ_уязвимостей" BEFORE DELETE ON public."Уязвимость" FOR EACH ROW EXECUTE FUNCTION public."Защита_связ_уязвимостей"();
+
+
+--
+-- TOC entry 5081 (class 2606 OID 18326)
+-- Name: Журнал_аудита Журнал_аудита_id_Сотрудника_иниц_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Журнал_аудита"
+    ADD CONSTRAINT "Журнал_аудита_id_Сотрудника_иниц_fkey" FOREIGN KEY ("id_Сотрудника_инициатора") REFERENCES public."Сотрудник"("id_Сотрудника");
+
+
+--
+-- TOC entry 5082 (class 2606 OID 18348)
+-- Name: Журнал_коммуникаций Журнал_коммуник_id_Автора_сообще_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Журнал_коммуникаций"
+    ADD CONSTRAINT "Журнал_коммуник_id_Автора_сообще_fkey" FOREIGN KEY ("id_Автора_сообщения") REFERENCES public."Сотрудник"("id_Сотрудника");
+
+
+--
+-- TOC entry 5083 (class 2606 OID 18343)
+-- Name: Журнал_коммуникаций Журнал_коммуник_id_Связанного_ин_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Журнал_коммуникаций"
+    ADD CONSTRAINT "Журнал_коммуник_id_Связанного_ин_fkey" FOREIGN KEY ("id_Связанного_инцидента") REFERENCES public."Инцидент"("id_Инцидента");
+
+
+--
+-- TOC entry 5055 (class 2606 OID 18001)
+-- Name: Информационный_актив Информационный__id_Подразделени_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Информационный_актив"
+    ADD CONSTRAINT "Информационный__id_Подразделени_fkey" FOREIGN KEY ("id_Подразделения") REFERENCES public."Подразделение"("id_Подразделения");
+
+
+--
+-- TOC entry 5056 (class 2606 OID 18006)
+-- Name: Информационный_актив Информационный_ак_id_ТипаАктива_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Информационный_актив"
+    ADD CONSTRAINT "Информационный_ак_id_ТипаАктива_fkey" FOREIGN KEY ("id_ТипаАктива") REFERENCES public."Тип_актива"("id_ТипаАктива");
+
+
+--
+-- TOC entry 5057 (class 2606 OID 18011)
+-- Name: Информационный_актив Информационный_актив_id_Зоны_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Информационный_актив"
+    ADD CONSTRAINT "Информационный_актив_id_Зоны_fkey" FOREIGN KEY ("id_Зоны") REFERENCES public."Сетевая_зона"("id_Зоны");
+
+
+--
+-- TOC entry 5067 (class 2606 OID 18198)
+-- Name: Инцидент Инцидент_id_Затронутого_актива_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Инцидент"
+    ADD CONSTRAINT "Инцидент_id_Затронутого_актива_fkey" FOREIGN KEY ("id_Затронутого_актива") REFERENCES public."Информационный_актив"("id_Актива");
+
+
+--
+-- TOC entry 5068 (class 2606 OID 18213)
+-- Name: Инцидент Инцидент_id_ИсточникаИнцидента_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Инцидент"
+    ADD CONSTRAINT "Инцидент_id_ИсточникаИнцидента_fkey" FOREIGN KEY ("id_ИсточникаИнцидента") REFERENCES public."Источник_инцидента"("id_ИсточникаИнцидента");
+
+
+--
+-- TOC entry 5069 (class 2606 OID 18208)
+-- Name: Инцидент Инцидент_id_Ответственного_сотр_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Инцидент"
+    ADD CONSTRAINT "Инцидент_id_Ответственного_сотр_fkey" FOREIGN KEY ("id_Ответственного_сотрудника") REFERENCES public."Сотрудник"("id_Сотрудника");
+
+
+--
+-- TOC entry 5070 (class 2606 OID 18193)
+-- Name: Инцидент Инцидент_id_Приоритета_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Инцидент"
+    ADD CONSTRAINT "Инцидент_id_Приоритета_fkey" FOREIGN KEY ("id_Приоритета") REFERENCES public."Приоритет_инцидента"("id_Приоритета");
+
+
+--
+-- TOC entry 5071 (class 2606 OID 18188)
+-- Name: Инцидент Инцидент_id_СтатусаИнцидента_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Инцидент"
+    ADD CONSTRAINT "Инцидент_id_СтатусаИнцидента_fkey" FOREIGN KEY ("id_СтатусаИнцидента") REFERENCES public."Статус_инцидента"("id_СтатусаИнцидента");
+
+
+--
+-- TOC entry 5072 (class 2606 OID 18203)
+-- Name: Инцидент Инцидент_id_ТипаУгрозы_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Инцидент"
+    ADD CONSTRAINT "Инцидент_id_ТипаУгрозы_fkey" FOREIGN KEY ("id_ТипаУгрозы") REFERENCES public."Тип_угрозы"("id_ТипаУгрозы");
+
+
+--
+-- TOC entry 5075 (class 2606 OID 18281)
+-- Name: Мера_устранения Мера_устранения_id_Исполнителя_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Мера_устранения"
+    ADD CONSTRAINT "Мера_устранения_id_Исполнителя_fkey" FOREIGN KEY ("id_Исполнителя") REFERENCES public."Сотрудник"("id_Сотрудника");
+
+
+--
+-- TOC entry 5076 (class 2606 OID 18286)
+-- Name: Мера_устранения Мера_устранения_id_Связанного_ин_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Мера_устранения"
+    ADD CONSTRAINT "Мера_устранения_id_Связанного_ин_fkey" FOREIGN KEY ("id_Связанного_инцидента") REFERENCES public."Инцидент"("id_Инцидента");
+
+
+--
+-- TOC entry 5077 (class 2606 OID 18276)
+-- Name: Мера_устранения Мера_устранения_id_СтатусаМеры_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Мера_устранения"
+    ADD CONSTRAINT "Мера_устранения_id_СтатусаМеры_fkey" FOREIGN KEY ("id_СтатусаМеры") REFERENCES public."Статус_меры"("id_СтатусаМеры");
+
+
+--
+-- TOC entry 5078 (class 2606 OID 18271)
+-- Name: Мера_устранения Мера_устранения_id_ТипаМеры_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Мера_устранения"
+    ADD CONSTRAINT "Мера_устранения_id_ТипаМеры_fkey" FOREIGN KEY ("id_ТипаМеры") REFERENCES public."Тип_меры"("id_ТипаМеры");
+
+
+--
+-- TOC entry 5062 (class 2606 OID 18132)
+-- Name: Нахождение_уязвимости Нахождение_уязв_id_Ответственно_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Нахождение_уязвимости"
+    ADD CONSTRAINT "Нахождение_уязв_id_Ответственно_fkey" FOREIGN KEY ("id_Ответственного_сотрудника") REFERENCES public."Сотрудник"("id_Сотрудника");
+
+
+--
+-- TOC entry 5063 (class 2606 OID 18122)
+-- Name: Нахождение_уязвимости Нахождение_уязв_id_Сканирования_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Нахождение_уязвимости"
+    ADD CONSTRAINT "Нахождение_уязв_id_Сканирования_fkey" FOREIGN KEY ("id_Сканирования") REFERENCES public."Сканирование"("id_Сканирования");
+
+
+--
+-- TOC entry 5064 (class 2606 OID 18127)
+-- Name: Нахождение_уязвимости Нахождение_уязв_id_СтатусаНахож_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Нахождение_уязвимости"
+    ADD CONSTRAINT "Нахождение_уязв_id_СтатусаНахож_fkey" FOREIGN KEY ("id_СтатусаНахождения") REFERENCES public."Статус_нахождения"("id_СтатусаНахождения");
+
+
+--
+-- TOC entry 5065 (class 2606 OID 18117)
+-- Name: Нахождение_уязвимости Нахождение_уязвим_id_Уязвимости_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Нахождение_уязвимости"
+    ADD CONSTRAINT "Нахождение_уязвим_id_Уязвимости_fkey" FOREIGN KEY ("id_Уязвимости") REFERENCES public."Уязвимость"("id_Уязвимости");
+
+
+--
+-- TOC entry 5066 (class 2606 OID 18112)
+-- Name: Нахождение_уязвимости Нахождение_уязвимости_id_Актива_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Нахождение_уязвимости"
+    ADD CONSTRAINT "Нахождение_уязвимости_id_Актива_fkey" FOREIGN KEY ("id_Актива") REFERENCES public."Информационный_актив"("id_Актива");
+
+
+--
+-- TOC entry 5079 (class 2606 OID 18308)
+-- Name: Политика_sla Политика_sla_id_Приоритета_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Политика_sla"
+    ADD CONSTRAINT "Политика_sla_id_Приоритета_fkey" FOREIGN KEY ("id_Приоритета") REFERENCES public."Приоритет_инцидента"("id_Приоритета");
+
+
+--
+-- TOC entry 5080 (class 2606 OID 18303)
+-- Name: Политика_sla Политика_sla_id_УровняКритичности_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Политика_sla"
+    ADD CONSTRAINT "Политика_sla_id_УровняКритичности_fkey" FOREIGN KEY ("id_УровняКритичности") REFERENCES public."Уровень_критичности"("id_УровняКритичности");
+
+
+--
+-- TOC entry 5060 (class 2606 OID 18072)
+-- Name: Репозиторий_патчей Репозиторий_патче_id_Уязвимости_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Репозиторий_патчей"
+    ADD CONSTRAINT "Репозиторий_патче_id_Уязвимости_fkey" FOREIGN KEY ("id_Уязвимости") REFERENCES public."Уязвимость"("id_Уязвимости");
+
+
+--
+-- TOC entry 5084 (class 2606 OID 18368)
+-- Name: Сетевой_адрес Сетевой_адрес_id_Актива_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Сетевой_адрес"
+    ADD CONSTRAINT "Сетевой_адрес_id_Актива_fkey" FOREIGN KEY ("id_Актива") REFERENCES public."Информационный_актив"("id_Актива");
+
+
+--
+-- TOC entry 5061 (class 2606 OID 18096)
+-- Name: Сканирование Сканирование_id_Сотрудника_иниц_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Сканирование"
+    ADD CONSTRAINT "Сканирование_id_Сотрудника_иниц_fkey" FOREIGN KEY ("id_Сотрудника_инициатора") REFERENCES public."Сотрудник"("id_Сотрудника");
+
+
+--
+-- TOC entry 5054 (class 2606 OID 17966)
+-- Name: Сотрудник Сотрудник_id_Подразделения_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Сотрудник"
+    ADD CONSTRAINT "Сотрудник_id_Подразделения_fkey" FOREIGN KEY ("id_Подразделения") REFERENCES public."Подразделение"("id_Подразделения");
+
+
+--
+-- TOC entry 5058 (class 2606 OID 18058)
+-- Name: Уязвимость Уязвимость_id_ИсточникаОбнаруже_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Уязвимость"
+    ADD CONSTRAINT "Уязвимость_id_ИсточникаОбнаруже_fkey" FOREIGN KEY ("id_ИсточникаОбнаружения") REFERENCES public."Источник_обнаружения"("id_ИсточникаОбнаружения");
+
+
+--
+-- TOC entry 5059 (class 2606 OID 18053)
+-- Name: Уязвимость Уязвимость_id_УровняКритичности_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Уязвимость"
+    ADD CONSTRAINT "Уязвимость_id_УровняКритичности_fkey" FOREIGN KEY ("id_УровняКритичности") REFERENCES public."Уровень_критичности"("id_УровняКритичности");
+
+
+--
+-- TOC entry 5073 (class 2606 OID 18235)
+-- Name: Эксплуатируемая_уязвимость Эксплуатируемая_у_id_Уязвимости_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Эксплуатируемая_уязвимость"
+    ADD CONSTRAINT "Эксплуатируемая_у_id_Уязвимости_fkey" FOREIGN KEY ("id_Уязвимости") REFERENCES public."Уязвимость"("id_Уязвимости");
+
+
+--
+-- TOC entry 5074 (class 2606 OID 18230)
+-- Name: Эксплуатируемая_уязвимость Эксплуатируемая_уя_id_Инцидента_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public."Эксплуатируемая_уязвимость"
+    ADD CONSTRAINT "Эксплуатируемая_уя_id_Инцидента_fkey" FOREIGN KEY ("id_Инцидента") REFERENCES public."Инцидент"("id_Инцидента");
+
+
+-- Completed on 2026-04-28 23:43:51
+
+--
+-- PostgreSQL database dump complete
+--
+
+\unrestrict wsoVSBhab6rVsTAWtre0M4eFJnr2nSgQDcGsJcp2cQL3Owoia3ahm9fk7iPS18Q
+
